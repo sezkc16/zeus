@@ -6,6 +6,8 @@ import '../../../core/storage/storage_service.dart';
 import '../../account/data/zorox_sync_client.dart';
 import '../../app_lock/app_lock_controller.dart';
 import '../../app_lock/app_lock_passcode.dart';
+import '../../library/presentation/history_provider.dart';
+import '../../library/presentation/library_provider.dart';
 import 'zeus_profile.dart';
 import 'zeus_profile_photos_notifier.dart';
 import 'zeus_profiles_client.dart';
@@ -184,6 +186,7 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
         activeId = null;
         await _storage.setActiveZeusProfile(null);
         await _storage.setString(ZeusProfileCacheKeys.activeId, null);
+        _refreshHistoryAndLibrary();
       }
       await _writeCache(profiles);
       final legacyPending =
@@ -240,6 +243,7 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
       activeId = null;
       await _storage.setActiveZeusProfile(null);
       await _storage.setString(ZeusProfileCacheKeys.localActiveId, null);
+      _refreshHistoryAndLibrary();
     }
     _localLoaded = true;
     if (!ref.mounted) return;
@@ -258,6 +262,7 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
     // Point the history/library pair at the local active profile (or
     // the legacy boxes while none is picked yet).
     await _storage.setActiveZeusProfile(activeId);
+    _refreshHistoryAndLibrary();
   }
 
   /// Logs out of the account's profiles and back onto the device's
@@ -606,6 +611,21 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
     );
   }
 
+  /// Re-reads Continue Watching and the Library after the active
+  /// history/library box changes.
+  ///
+  /// Both providers are keep-alive and snapshot the active box the first
+  /// time they build. On a cold start Home builds — and the providers
+  /// snapshot the legacy, empty box — before the profile's box is swapped
+  /// in, so without this the rows keep showing the pre-swap (empty) list
+  /// until the next in-session save forces a refresh: the "CW empty after
+  /// restart" bug. Same refresh the backup-restore path does.
+  void _refreshHistoryAndLibrary() {
+    if (!ref.mounted) return;
+    ref.read(watchHistoryProvider.notifier).refresh();
+    ref.read(libraryProvider.notifier).refresh();
+  }
+
   /// Makes [profileId] the active profile on this device: its history
   /// and library boxes become the active pair, and the choice is kept
   /// locally (never synced — each device may sit on a different profile).
@@ -623,6 +643,7 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
     if (ref.mounted) {
       state = state.copyWith(activeProfileId: profileId, clearError: true);
     }
+    _refreshHistoryAndLibrary();
   }
 
   /// Changes a profile's PIN, after the server verifies the account
@@ -730,6 +751,7 @@ class ZeusProfilesNotifier extends Notifier<ZeusProfilesState> {
       await _setPinAttempts(id, 0, 0);
     }
     await _storage.setActiveZeusProfile(null);
+    _refreshHistoryAndLibrary();
     _baseUrl = null;
     _token = null;
     if (ref.mounted) state = const ZeusProfilesState();
