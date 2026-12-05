@@ -208,9 +208,19 @@ void main() {
       find.bySemanticsLabel(RegExp(l10n.playerSourceChecking)),
       findsOneWidget,
     );
-    // Not checked: no status at all.
+    // Not checked: no status at all — only the outline radio.
     expect(
-      find.descendant(of: row(4), matching: find.byType(Icon)),
+      find.descendant(
+        of: row(4),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: row(4),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
       findsNothing,
     );
     expect(
@@ -219,6 +229,13 @@ void main() {
         matching: find.byType(CircularProgressIndicator),
       ),
       findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: row(4),
+        matching: find.byIcon(Icons.radio_button_unchecked_rounded),
+      ),
+      findsOneWidget,
     );
     // And no status WORDS are read anywhere: they live in semantics.
     for (final label in <String>[
@@ -320,9 +337,11 @@ void main() {
     );
   });
 
-  // The row is its name, then the one status at its end. No icon stands
-  // in front of the name.
-  testWidgets('nothing stands in front of the name', (tester) async {
+  // The row is its name, then the one status at its end. A radio stands
+  // in front of the name (b130): filled green on the row being opened,
+  // an outline on the rest.
+  testWidgets('the radio stands in front of the name, the status '
+      'behind it', (tester) async {
     await pump(
       tester,
       view(
@@ -337,20 +356,33 @@ void main() {
             reachability: SourceReachability.reachable,
           ),
         ],
+        currentIndex: 0,
       ),
     );
 
-    final rowLeft = tester.getTopLeft(row(0)).dx;
     expect(
-      tester.getTopLeft(find.text('Hubstream')).dx - rowLeft,
-      lessThanOrEqualTo(16),
-      reason: 'the name starts the row',
+      find.descendant(
+        of: row(0),
+        matching: find.byIcon(Icons.radio_button_checked_rounded),
+      ),
+      findsOneWidget,
     );
-    // Every icon in the row sits to the right of the name: the failed
+    expect(
+      find.descendant(
+        of: row(1),
+        matching: find.byIcon(Icons.radio_button_unchecked_rounded),
+      ),
+      findsOneWidget,
+    );
+    // The name starts after the radio, not at the row's edge.
+    final rowLeft = tester.getTopLeft(row(0)).dx;
+    final nameLeft = tester.getTopLeft(find.text('Hubstream')).dx;
+    expect(nameLeft - rowLeft, greaterThan(20));
+    // Every status icon sits to the right of the name: the failed
     // row's cross, the verified row's check.
     for (final icon in <IconData>[Icons.close_rounded, Icons.check_rounded]) {
       final at = tester.getTopLeft(find.byIcon(icon));
-      expect(at.dx, greaterThan(tester.getTopLeft(find.text('Hubstream')).dx));
+      expect(at.dx, greaterThan(nameLeft));
     }
   });
 
@@ -400,10 +432,17 @@ void main() {
       find.descendant(of: row(0), matching: find.byIcon(Icons.close_rounded)),
       findsOneWidget,
     );
+    // Exactly one status icon per row, beside the radio.
     expect(
-      find.descendant(of: row(0), matching: find.byType(Icon)),
+      find.descendant(
+        of: row(0),
+        matching: find.byIcon(Icons.radio_button_unchecked_rounded),
+      ),
       findsOneWidget,
-      reason: 'exactly one status icon per row',
+    );
+    expect(
+      find.descendant(of: row(0), matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
     );
     // The row is one button, so its words merge into one label; the
     // failed word has to be in it.
@@ -414,15 +453,15 @@ void main() {
     );
   });
 
-  // b129: the row shows the whole source text at a fixed readable size,
-  // wrapping onto following lines — never shrunk to ~9px (b128) and never
-  // cut with '...' (standing rule; reference: "HubCloud [FSLv2] - 1080
-  // [1.9GB]").
-  group('the full source line', () {
-    test('server, quality and size fold in only where the label lacks '
-        'them', () {
+  // b130: the facts wear pills under the name — quality, server, size,
+  // in that order — instead of being folded into the text (b128) or the
+  // text wrapping plain (b129). The name stays the plugin's label, in
+  // full at a fixed readable size, never shrunk to ~9px (b128) and never
+  // cut with '...' (standing rule).
+  group('the pills under the name', () {
+    test('quality, server and size become pills, in that order', () {
       expect(
-        startupRowText(
+        startupRowBadges(
           const StartupRow(
             label: 'Movies4u · Title',
             reachability: SourceReachability.notChecked,
@@ -431,40 +470,36 @@ void main() {
             size: '8.43 GB',
           ),
         ),
-        'Movies4u · Title [FSLv2] - 1080p [8.43 GB]',
+        <String>['1080p', 'FSLv2', '8.43 GB'],
       );
-      // Already named in the label: never repeated.
+      // No facts at all: no pills.
       expect(
-        startupRowText(
-          const StartupRow(
-            label: 'HubCloud Other (1080p WEB-DL) [FSLv2 Server] [8.43GB]',
-            reachability: SourceReachability.notChecked,
-            server: 'FSLv2',
-            quality: '1080p',
-            size: '8.43 GB',
-          ),
-        ),
-        'HubCloud Other (1080p WEB-DL) [FSLv2 Server] [8.43GB]',
-      );
-      // No facts at all: the label, exactly.
-      expect(
-        startupRowText(
+        startupRowBadges(
           const StartupRow(
             label: 'Plain label',
             reachability: SourceReachability.notChecked,
           ),
         ),
-        'Plain label',
+        isEmpty,
+      );
+      // A fact on its own still becomes its pill.
+      expect(
+        startupRowBadges(
+          const StartupRow(
+            label: 'Plain label',
+            reachability: SourceReachability.notChecked,
+            size: '8.43 GB',
+          ),
+        ),
+        <String>['8.43 GB'],
       );
     });
 
     testWidgets('a long label shows in full at a readable size, wrapping, '
-        'never cut', (tester) async {
+        'never cut, pills under it', (tester) async {
       const label =
           'Movies4u · A Very Long Movie Title That Keeps Going And Going '
           '1080p WEB-DL H264 AAC 5.1 [FSLv2 Server]';
-      // The size is not in the label, so the composed line appends it.
-      const composed = '$label [8.43 GB]';
       await pump(
         tester,
         view(
@@ -481,23 +516,38 @@ void main() {
         size: _phone,
       );
 
-      // The whole text is on screen, not an ellipsis.
-      expect(find.text(composed), findsOneWidget);
+      // The whole label is on screen, not an ellipsis.
+      expect(find.text(label), findsOneWidget);
       expect(
         find.descendant(of: row(0), matching: find.textContaining('…')),
         findsNothing,
       );
-      final text = tester.widget<Text>(find.text(composed));
+      final text = tester.widget<Text>(find.text(label));
       expect(text.overflow, isNot(TextOverflow.ellipsis));
       expect(text.maxLines, isNull, reason: 'no line cap: it wraps');
       // Fixed readable size — b128 shrank this to ~9px.
       expect(text.style?.fontSize, 15);
       // It wraps: taller than one 15px line, and it fits inside the row.
       final rowRect = tester.getRect(row(0));
-      final textRect = tester.getRect(find.text(composed));
+      final textRect = tester.getRect(find.text(label));
       expect(textRect.height, greaterThan(21));
       expect(textRect.left, greaterThanOrEqualTo(rowRect.left));
       expect(textRect.right, lessThanOrEqualTo(rowRect.right));
+      // And the facts wear pills under the name, in order.
+      expect(find.text('1080p'), findsOneWidget);
+      expect(find.text('FSLv2'), findsOneWidget);
+      expect(find.text('8.43 GB'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('1080p')).dy,
+        greaterThan(textRect.top),
+        reason: 'the pills sit under the name',
+      );
+    });
+
+    testWidgets('a row with no facts wears no pills', (tester) async {
+      await pump(tester, view(rows: _rows(1)));
+
+      expect(find.byType(Wrap), findsNothing);
     });
 
     testWidgets('a short label stays on one line', (tester) async {
@@ -524,6 +574,34 @@ void main() {
       // One 15px line, plus the row's vertical padding.
       expect(tester.getSize(find.text(label)).height, lessThanOrEqualTo(22));
       expect(tester.getSize(row(0)).height, lessThan(50));
+    });
+
+    testWidgets('the current row wears the green border and tint, the '
+        'rest stay plain', (tester) async {
+      await pump(tester, view(rows: _rows(3), currentIndex: 1));
+
+      BoxDecoration rowBox(int index) => tester
+          .widget<DecoratedBox>(
+            find.descendant(
+              of: row(index),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).border is Border,
+              ),
+            ),
+          )
+          .decoration as BoxDecoration;
+
+      final selected = rowBox(1);
+      expect((selected.border as Border).top.color, Colors.green.shade300);
+      expect(selected.color, Colors.green.withValues(alpha: 0.10));
+      for (final i in <int>[0, 2]) {
+        final plain = rowBox(i);
+        expect((plain.border as Border).top.color, Colors.transparent);
+        expect(plain.color, Colors.transparent);
+      }
     });
   });
 

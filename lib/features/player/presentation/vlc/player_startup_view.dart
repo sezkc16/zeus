@@ -26,16 +26,14 @@ import 'panel/player_panel_labels.dart'
 /// One row of the source list: what the reachability check found, and how
 /// playing the source went.
 ///
-/// b128 (user 2026-12-05, Maatribhumi reference: "HubCloud [FSLv2] -
-/// 1080 [1.9GB]"): the row shows the whole source text on ONE line — the
-/// plugin's label with the server, quality and size folded in where the
-/// label does not already name them (see [startupRowText]) — the font
-/// shrinking to fit, never cut with '...' (standing rule). The server
-/// ("FSLv2", "PixelDrain"), quality ("4K", "1080p") and file size
-/// ("16.74 GB", "850 MB") are facts the viewer picks by; they used to
-/// live in separate chips because the label truncated them away. Null
-/// where the source names no server / quality / size, which leaves the
-/// text exactly as the label wrote it.
+/// b130 (user 2026-12-05, in-player Sources panel as the reference: "esa
+/// banado, source pe esa dikhe"): the row looks like that panel — a radio
+/// circle on the left, the plugin's label in full at a readable size, and
+/// the facts as pill badges under the name (see [startupRowBadges]). The
+/// server ("FSLv2", "PixelDrain"), quality ("4K", "1080p") and file size
+/// ("16.74 GB", "850 MB") are facts the viewer picks by; the label alone
+/// used to truncate them away. Null where the source names no server /
+/// quality / size, which leaves the row with no pill for it — never a guess.
 @immutable
 class StartupRow {
   const StartupRow({
@@ -69,28 +67,18 @@ class StartupRow {
       Object.hash(label, reachability, playState, server, quality, size);
 }
 
-/// The full one-line text a source row shows (b128): the plugin's own
-/// label, with the server, quality and size folded in — in the
-/// reference's format, "HubCloud [FSLv2] - 1080 [1.9GB]" — only where
-/// the label does not already name them. A fact already in the label
-/// ("[FSLv2 Server]", "(1080p WEB-DL)", "[8.43GB]") is never repeated.
+/// The pill badges a source row wears under its name (b130): quality,
+/// server and size, in that order — the same facts the in-player Sources
+/// panel shows as badges, read from the same fields, never invented.
+/// Empty where the source names none of them, which leaves the row with
+/// no pills at all.
 ///
 /// Pure, so the composition is unit-tested without standing a player up.
-String startupRowText(StartupRow row) {
-  final label = row.label;
-  // Whitespace-insensitive, so "[8.43GB]" already names "8.43 GB".
-  final squashed = label.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-  bool names(String? fact) {
-    if (fact == null || fact.isEmpty) return true;
-    return squashed.contains(fact.replaceAll(RegExp(r'\s+'), '').toLowerCase());
-  }
-
-  final buffer = StringBuffer(label);
-  if (!names(row.server)) buffer.write(' [${row.server}]');
-  if (!names(row.quality)) buffer.write(' - ${row.quality}');
-  if (!names(row.size)) buffer.write(' [${row.size}]');
-  return buffer.toString();
-}
+List<String> startupRowBadges(StartupRow row) => <String>[
+  ?row.quality,
+  ?row.server,
+  ?row.size,
+].where((fact) => fact.isNotEmpty).toList();
 
 class PlayerStartupView extends StatefulWidget {
   const PlayerStartupView({
@@ -638,11 +626,45 @@ class _SourceListState extends State<_SourceList> {
               key: PlayerStartupView.rowKey(index),
               row: widget.rows[index],
               isCurrent: index == widget.currentIndex,
-              isLast: index == widget.rows.length - 1,
               focusNode: _nodes[index],
               onTap: () => widget.onPick(index),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One fact pill under a row's name (b130): quality, server or size.
+/// The quality pill wears the green, like the panel's screenshot; the
+/// rest are quiet. Short by design — a fact that needs a sentence is not
+/// a pill.
+class _FactBadge extends StatelessWidget {
+  const _FactBadge({required this.text, this.accent = false});
+
+  final String text;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: accent
+            ? Colors.green.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(6),
+        border: accent
+            ? Border.all(color: Colors.green.withValues(alpha: 0.45))
+            : null,
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: accent ? Colors.green.shade300 : Colors.white70,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -654,7 +676,6 @@ class _SourceRow extends StatelessWidget {
     super.key,
     required this.row,
     required this.isCurrent,
-    required this.isLast,
     required this.focusNode,
     required this.onTap,
   });
@@ -662,7 +683,6 @@ class _SourceRow extends StatelessWidget {
   final StartupRow row;
 
   final bool isCurrent;
-  final bool isLast;
   final FocusNode focusNode;
   final VoidCallback onTap;
 
@@ -673,48 +693,95 @@ class _SourceRow extends StatelessWidget {
     // the row resolves or opens, a green check once it is verified or
     // playing, nothing where nothing is known yet.
     final status = _statusIcon(row, l10n);
+    final badges = startupRowBadges(row);
+    // The quality pill is the first badge whenever there is one.
+    final qualityBadge =
+        row.quality != null && row.quality!.isNotEmpty;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: isLast
-            ? null
-            : Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-      ),
-      child: Material(
-        color: isCurrent
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.transparent,
-        child: InkWell(
-          focusNode: focusNode,
-          onTap: onTap,
-          focusColor: Colors.white.withValues(alpha: 0.18),
-          hoverColor: Colors.white.withValues(alpha: 0.06),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // The whole source text at a fixed readable size (b129):
-                // it wraps onto following lines, never shrunk to ~9px and
-                // never cut with '...' (standing rule; reference:
-                // "HubCloud [FSLv2] - 1080 [1.9GB]").
-                Expanded(
-                  child: Text(
-                    startupRowText(row),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+    // The Sources-panel row (b130): a radio on the left, the full name,
+    // and the facts as pills under it. The row being opened wears the
+    // green border + tint, like the panel's selected row.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Semantics(
+        selected: isCurrent,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isCurrent
+                ? Colors.green.withValues(alpha: 0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isCurrent ? Colors.green.shade300 : Colors.transparent,
+            ),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              focusNode: focusNode,
+              onTap: onTap,
+              focusColor: Colors.white.withValues(alpha: 0.18),
+              hoverColor: Colors.white.withValues(alpha: 0.06),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
                 ),
-                if (status != null) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(width: 20, child: Center(child: status)),
-                ],
-              ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(
+                      isCurrent
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 20,
+                      color: isCurrent
+                          ? Colors.green.shade300
+                          : Colors.white54,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // The plugin's label in full at a fixed readable
+                          // size: it wraps onto following lines, never
+                          // shrunk to ~9px (b128) and never cut with '...'
+                          // (standing rule).
+                          Text(
+                            row.label,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          if (badges.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                for (var i = 0; i < badges.length; i++)
+                                  _FactBadge(
+                                    text: badges[i],
+                                    accent: i == 0 && qualityBadge,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (status != null) ...[
+                      const SizedBox(width: 10),
+                      SizedBox(width: 20, child: Center(child: status)),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
