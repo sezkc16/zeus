@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:liquid_glass_bottom_nav/liquid_glass_bottom_nav.dart';
 import 'package:reicons/reicons.dart';
 import 'package:zorox/core/utils/boot_trace.dart';
@@ -41,9 +43,12 @@ import 'package:zorox/l10n/generated/app_localizations.dart';
 /// direct child of a [Stack] (see [AppScaffold]), not as a Scaffold
 /// bottomNavigationBar.
 ///
-/// The package always shows icon + label — it has no scroll-driven label
-/// collapse, so the Nuvio label-collapse behaviour is not available with
-/// it.
+/// The package always shows icon + label at its stock settings — the
+/// fork was patched in b128 (see packages/liquid_glass_bottom_nav/FORK.md)
+/// with `height` / `showLabels` / `bubbleColor`, so the shell can morph
+/// the pill into the shrunk icons-only state on scroll down, like
+/// AniBee's 0.2.39 nav (user 2026-12-05: "zeus pe vi scroll down karte
+/// navigation chota upar pe like anibee ka tarha banado").
 class CustomBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final void Function(int) onTap;
@@ -51,11 +56,27 @@ class CustomBottomNavBar extends StatelessWidget {
   /// Forces the package's legacy Material fallback when false.
   final bool impellerSupported;
 
+  /// b128 scroll-shrink: true while the user is scrolling down —
+  /// compact icons-only pill, selected icon in a soft accent bubble.
+  /// False is the approved expanded pill (icons + labels, dark bubble).
+  final bool shrunk;
+
+  /// The package side margin, animated 16 -> 60 by the shell as the
+  /// pill shrinks (the pill narrows and stays centered). Defaults to
+  /// the expanded 16.
+  final double insets;
+
+  /// The pill height, animated 63 -> 52 by the shell as it shrinks.
+  final double pillHeight;
+
   const CustomBottomNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
     this.impellerSupported = true,
+    this.shrunk = false,
+    this.insets = _kBottomMargin,
+    this.pillHeight = _kPillHeight,
   });
 
   /// The package insets: the side margin AND the bottom offset the
@@ -70,6 +91,35 @@ class CustomBottomNavBar extends StatelessWidget {
 
   /// The pill's height (package: fixed 63 since build 109).
   static const double _kPillHeight = 63.0;
+
+  /// b128 scroll-shrink: the compact pill height (AniBee's shrunk
+  /// pill is 48 from 56; Zeus keeps its 63 -> 52 proportion).
+  static const double shrunkPillHeight = 52.0;
+
+  /// b128 scroll-shrink: the compact pill's side margin. At 60 on a
+  /// 390 pt phone the pill is 270 wide — five icons-only tabs with
+  /// room to breathe, centered. Under 360 pt the package halves it,
+  /// as it does for the expanded margin.
+  static const double shrunkInsets = 60.0;
+
+  /// b128: the expanded pill's side margin (16, build 111).
+  static const double expandedInsets = _kBottomMargin;
+
+  /// b128: the expanded pill's height (63, build 109).
+  static const double expandedPillHeight = _kPillHeight;
+
+  /// b128: the animated side margin for a morph position [shrinkT]
+  /// (0 = expanded, 1 = shrunk).
+  static double insetsForShrink(double shrinkT) =>
+      lerpDouble(expandedInsets, shrunkInsets, shrinkT)!;
+
+  /// b128: the animated pill height for a morph position [shrinkT].
+  static double heightForShrink(double shrinkT) =>
+      lerpDouble(expandedPillHeight, shrunkPillHeight, shrinkT)!;
+
+  /// b128: labels hide and the soft accent bubble appears past the
+  /// halfway point of the morph.
+  static bool shrunkAt(double shrinkT) => shrinkT > 0.5;
 
   /// The pill's corner radius (build 111, user 2026-11-21 04:03:
   /// "thoda round corner pe"): 24 pt — slightly round, the curve
@@ -116,6 +166,17 @@ class CustomBottomNavBar extends StatelessWidget {
     const needed = targetBottomGap - _kBottomMargin;
     return math.max(0.0, needed);
   }
+
+  /// b128: the `padding.bottom` the shell feeds the package for a
+  /// given [insets], so the pill keeps landing at [targetBottomGap]
+  /// while the insets animate 16 -> 60 in the shrink morph — the
+  /// package positions the pill at `padding.bottom + insets`, so the
+  /// padding must fall by exactly as much as the insets rise. It goes
+  /// negative when shrunk (20 − 60 = −40); a negative MediaQuery
+  /// padding is fine, the package reads it only for its Positioned
+  /// bottom (same as [hiddenNavPaddingBottom]).
+  static double navPaddingBottomForInsets(double insets) =>
+      targetBottomGap - insets;
 
   /// The `padding.bottom` the shell feeds the package on the Settings
   /// branch so the pill parks entirely below the screen bottom (build
@@ -203,8 +264,18 @@ class CustomBottomNavBar extends StatelessWidget {
       onTap: onTap,
       impellerSupported: impellerSupported,
       // The package insets (build 111: 16 — the side margin, so the
-      // screen shows beside the corners).
-      insets: _kBottomMargin,
+      // screen shows beside the corners). Animated 16 -> 60 by the
+      // shell in the b128 shrink morph.
+      insets: insets,
+      // b128 scroll-shrink: the pill narrows and shortens, labels
+      // hide, and the selected icon sits in a soft accent bubble —
+      // the AniBee 0.2.39 look. Expanded keeps the approved dark
+      // bubble with the accent icon.
+      height: pillHeight,
+      showLabels: !shrunk,
+      bubbleColor: shrunk
+          ? colorScheme.primary.withValues(alpha: 0.22)
+          : null,
       // A rounded rectangle at the 63 pt pill (build 111: 24 pt —
       // slightly round, clearly visible curve, not a stadium).
       borderRadius: _kPillRadius,
@@ -246,7 +317,7 @@ class CustomBottomNavBar extends StatelessWidget {
   /// is not a floating pill, so it keeps its plain return path.
   Widget _rimTreatment(Widget bar) {
     if (!impellerSupported) return bar;
-    return _NavPillRim(bar: bar);
+    return _NavPillRim(bar: bar, pillHeight: pillHeight, insets: insets);
   }
 }
 
@@ -268,18 +339,27 @@ class CustomBottomNavBar extends StatelessWidget {
 /// the icons or labels inside). IgnorePointer, so taps still land on
 /// the bar.
 class _NavPillRim extends StatelessWidget {
-  const _NavPillRim({required this.bar});
+  const _NavPillRim({
+    required this.bar,
+    required this.pillHeight,
+    required this.insets,
+  });
 
   final Widget bar;
+
+  /// The pill height this frame (63 expanded, 52 shrunk — the rim
+  /// tracks the morph, it is not a fixed 63).
+  final double pillHeight;
+
+  /// The pill side margin this frame (16 expanded, 60 shrunk).
+  final double insets;
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final paddingBottom = MediaQuery.paddingOf(context).bottom;
     // The package's side margin: insets, or half that under 360 px.
-    final horizontalMargin = screenWidth < 360
-        ? CustomBottomNavBar._kBottomMargin / 2
-        : CustomBottomNavBar._kBottomMargin;
+    final horizontalMargin = screenWidth < 360 ? insets / 2 : insets;
     return Positioned.fill(
       child: Stack(
         children: [
@@ -294,8 +374,8 @@ class _NavPillRim extends StatelessWidget {
           Positioned(
             left: horizontalMargin,
             right: horizontalMargin,
-            bottom: paddingBottom + CustomBottomNavBar._kBottomMargin,
-            height: CustomBottomNavBar._kPillHeight,
+            bottom: paddingBottom + insets,
+            height: pillHeight,
             child: IgnorePointer(
               child: Container(
                 decoration: BoxDecoration(
@@ -324,3 +404,21 @@ class _NavPillRim extends StatelessWidget {
 /// plain brightness check covers both without a new theme flag. Dark
 /// themes are already clear.
 bool clearNavGlassFor(ThemeData theme) => theme.brightness == Brightness.light;
+
+/// Scroll-shrink decision (pure — unit-tested). b128, ported from
+/// AniBee's `navShrunkForScroll` (0.2.39, phone-approved): shrink
+/// IMMEDIATELY when downward (reverse) scrolling begins — the only
+/// threshold is a few px past the top, just enough to ignore
+/// bounce/jitter at pixels ~0 — and expand immediately on forward
+/// scroll or back near the top. The decision is direction-based, so it
+/// cannot flicker mid-scroll.
+bool navShrunkForScroll({
+  required bool current,
+  required ScrollDirection direction,
+  required double pixels,
+}) {
+  if (pixels <= 8) return false;
+  if (direction == ScrollDirection.reverse) return true;
+  if (direction == ScrollDirection.forward) return false;
+  return current;
+}

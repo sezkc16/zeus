@@ -56,3 +56,25 @@ this directory, re-apply the six guards above (search for
 `IMPELLER_TARGET_OPENGLES` in `lib/src/liquid_glass_renderer/assets/shaders/`),
 and keep this note current. If upstream ever ships the guard itself, this
 fork can be dropped.
+
+## b128 — scroll-shrink nav (Zeus 2.1.18, user 2026-12-05: "zeus pe vi
+scroll down karte navigation chota upar pe like anibee ka tarha banado")
+
+Ported from AniBee's 0.2.38 package patch (same fork, proven on the phone
+there). `LiquidGlassNavBar` gains three optional parameters, all defaulting
+to stock behaviour so existing callers are unchanged:
+
+- `height` (default 63.0): bar height, was hardcoded 63 in two `SizedBox`
+  sites. The shrink morph animates 63 -> 52; the resting bubble keeps its
+  5 px inset (`height - 10`, top 5.0) and the held bubble still overlaps
+  by 6 px (`height + 12`, top -6.0) — at 63 these are exactly the old
+  53/5.0 and 75/-6.0 values.
+- `showLabels` (default true): hides the tab labels (icons only) in the
+  shrunk state, in both the Impeller pill and the `_LegacyNavBar`.
+- `bubbleColor` (default null): resting-bubble color override; the shrunk
+  nav passes a soft accent tint, otherwise the stock dark/light bubble.
+
+`_LegacyNavBar` always takes insets 16.0 now (it is a full-width bar, not
+a floating pill — its padding derives from insets as AppSpacing, so the
+animated pill insets 16 -> 60 would blow it up). No look change at the
+stock defaults.

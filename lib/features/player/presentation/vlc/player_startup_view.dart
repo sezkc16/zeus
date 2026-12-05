@@ -24,17 +24,18 @@ import 'panel/player_panel_labels.dart'
     show sourcePlayStateLabel, sourceReachabilityLabel;
 
 /// One row of the source list: what the reachability check found, and how
-/// playing the source went - two facts, shown in two columns, never merged.
-/// The server the source is on ("FSLv2", "PixelDrain") is a third fact, shown
-/// as a chip: the label truncates it away (it sits at the end of a long
-/// plugin label), and the viewer picks by server. Null where the source
-/// names no server, which leaves the row exactly as it was. The quality
-/// ("4K", "1080p") is a fourth fact, shown as an accent chip beside the
-/// server's: the label truncates it away too, and the viewer picks by
-/// quality as well. Null where the source names no quality. The file size
-/// ("16.74 GB", "850 MB") is a fifth fact, shown as a chip beside the
-/// server's: the label truncates it away too, and the viewer picks by size
-/// as well. Null where the source names no size.
+/// playing the source went.
+///
+/// b128 (user 2026-12-05, Maatribhumi reference: "HubCloud [FSLv2] -
+/// 1080 [1.9GB]"): the row shows the whole source text on ONE line — the
+/// plugin's label with the server, quality and size folded in where the
+/// label does not already name them (see [startupRowText]) — the font
+/// shrinking to fit, never cut with '...' (standing rule). The server
+/// ("FSLv2", "PixelDrain"), quality ("4K", "1080p") and file size
+/// ("16.74 GB", "850 MB") are facts the viewer picks by; they used to
+/// live in separate chips because the label truncated them away. Null
+/// where the source names no server / quality / size, which leaves the
+/// text exactly as the label wrote it.
 @immutable
 class StartupRow {
   const StartupRow({
@@ -66,6 +67,31 @@ class StartupRow {
   @override
   int get hashCode =>
       Object.hash(label, reachability, playState, server, quality, size);
+}
+
+/// The full one-line text a source row shows (b128): the plugin's own
+/// label, with the server, quality and size folded in — in the
+/// reference's format, "HubCloud [FSLv2] - 1080 [1.9GB]" — only where
+/// the label does not already name them. A fact already in the label
+/// ("[FSLv2 Server]", "(1080p WEB-DL)", "[8.43GB]") is never repeated.
+///
+/// Pure, so the composition is unit-tested without standing a player up.
+String startupRowText(StartupRow row) {
+  final label = row.label;
+  // Whitespace-insensitive, so "[8.43GB]" already names "8.43 GB".
+  final squashed = label.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+  bool names(String? fact) {
+    if (fact == null || fact.isEmpty) return true;
+    return squashed.contains(
+      fact.replaceAll(RegExp(r'\s+'), '').toLowerCase(),
+    );
+  }
+
+  final buffer = StringBuffer(label);
+  if (!names(row.server)) buffer.write(' [${row.server}]');
+  if (!names(row.quality)) buffer.write(' - ${row.quality}');
+  if (!names(row.size)) buffer.write(' [${row.size}]');
+  return buffer.toString();
 }
 
 class PlayerStartupView extends StatefulWidget {
@@ -594,11 +620,6 @@ class _SourceListState extends State<_SourceList> {
     }
   }
 
-  /// Narrower than this and the two status columns become icons: labelled,
-  /// they would take most of a portrait phone's list, and the source's own
-  /// name is what the viewer is choosing by.
-  static const double _compactBelow = 400;
-
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
@@ -611,22 +632,19 @@ class _SourceListState extends State<_SourceList> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
-          child: LayoutBuilder(
-            builder: (context, constraints) => ListView.builder(
-              controller: _scroll,
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              itemExtent: _rowExtent,
-              itemCount: widget.rows.length,
-              itemBuilder: (context, index) => _SourceRow(
-                key: PlayerStartupView.rowKey(index),
-                row: widget.rows[index],
-                compact: constraints.maxWidth < _compactBelow,
-                isCurrent: index == widget.currentIndex,
-                isLast: index == widget.rows.length - 1,
-                focusNode: _nodes[index],
-                onTap: () => widget.onPick(index),
-              ),
+          child: ListView.builder(
+            controller: _scroll,
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            itemExtent: _rowExtent,
+            itemCount: widget.rows.length,
+            itemBuilder: (context, index) => _SourceRow(
+              key: PlayerStartupView.rowKey(index),
+              row: widget.rows[index],
+              isCurrent: index == widget.currentIndex,
+              isLast: index == widget.rows.length - 1,
+              focusNode: _nodes[index],
+              onTap: () => widget.onPick(index),
             ),
           ),
         ),
@@ -639,7 +657,6 @@ class _SourceRow extends StatelessWidget {
   const _SourceRow({
     super.key,
     required this.row,
-    required this.compact,
     required this.isCurrent,
     required this.isLast,
     required this.focusNode,
@@ -648,32 +665,18 @@ class _SourceRow extends StatelessWidget {
 
   final StartupRow row;
 
-  /// Icons for both columns rather than words; see
-  /// [_SourceListState._compactBelow].
-  final bool compact;
   final bool isCurrent;
   final bool isLast;
   final FocusNode focusNode;
   final VoidCallback onTap;
 
-  /// Wide enough for "Unreachable" beside its icon, so the column lines up
-  /// down the list; a longer translation ellipsises rather than pushing it.
-  static const double _reachabilityWidth = 104;
-
-  /// Wide enough for "Opening…". Kept even when empty, so the reachability
-  /// column stays in the same place on a row nobody has opened.
-  static const double _playStateWidth = 72;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final reachability = sourceReachabilityLabel(l10n, row.reachability);
-    final playState = sourcePlayStateLabel(l10n, row.playState);
-    // Null for a source nobody has checked, which leaves its column blank:
-    // here a blank already reads as "not asked yet", and every row past the
-    // top three saying so would be noise. The Sources panel still says it.
-    final reachLook = _reachabilityLook(row.reachability);
-    final playColour = _playStateColour(row.playState);
+    // One status, right — never two columns (b128): a spinner while
+    // the row resolves or opens, a green check once it is verified or
+    // playing, nothing where nothing is known yet.
+    final status = _statusIcon(row, l10n);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -695,195 +698,68 @@ class _SourceRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
-              // The name, then what the check found, then how playing went -
-              // nothing in front of the name, which only repeated the last.
               children: [
+                // The whole source text on one line (see [startupRowText]):
+                // the font shrinks to fit, never cut with '...' (standing
+                // rule; b128 reference: "HubCloud [FSLv2] - 1080 [1.9GB]").
                 Expanded(
-                  child: Text(
-                    row.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      startupRowText(row),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-                // The quality, as an accent chip, then the server: the
-                // label truncates both away, and the viewer picks by both.
-                // Absent where the source names no quality.
-                if (row.quality != null && row.quality!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Text(
-                      row.quality!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color:
-                            Theme.of(context).colorScheme.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-                // The server, as a chip: the label truncates it away (it
-                // sits at the end of a long plugin label), and the viewer
-                // picks by server. Absent where the source names none.
-                if (row.server != null && row.server!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 110),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Text(
-                        row.server!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                // The file size, as a chip beside the server's: the label
-                // truncates it away too, and the viewer picks by size.
-                // Absent where the source names no size.
-                if (row.size != null && row.size!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Text(
-                      row.size!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-                if (compact) ...[
+                if (status != null) ...[
                   const SizedBox(width: 10),
-                  SizedBox(
-                    width: 20,
-                    child: reachLook == null
-                        ? null
-                        : Center(
-                            child: reachLook.$1(semanticLabel: reachability),
-                          ),
-                  ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 20,
-                    child: Center(
-                      child: _playStateIcon(
-                        row.playState,
-                        semanticLabel: playState,
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(width: 12),
-                  // First column: what the check found.
-                  SizedBox(
-                    width: _reachabilityWidth,
-                    child: reachLook == null
-                        ? null
-                        : Row(
-                            children: [
-                              reachLook.$1(semanticLabel: null),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  reachability,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: reachLook.$2,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Second column: how playing it went, blank until it has
-                  // been opened.
-                  SizedBox(
-                    width: _playStateWidth,
-                    child: playState == null
-                        ? null
-                        : Text(
-                            playState,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            // Against the row's end rather than after an empty
-                            // stretch of the column; the words still line up,
-                            // on their right edge.
-                            textAlign: TextAlign.end,
-                            style: TextStyle(
-                              color: playColour,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
+                  SizedBox(width: 20, child: Center(child: status)),
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The row's single trailing status (b128). Play state wins while
+  /// the row is being opened — spinner while it resolves, green check
+  /// once it plays, red cross when it fails — otherwise the
+  /// reachability check: spinner while checking, green check when
+  /// verified. The icon keeps its word as a semantic label, so a
+  /// screen reader still hears it.
+  static Widget? _statusIcon(StartupRow row, AppLocalizations l10n) {
+    switch (row.playState) {
+      case SourcePlayState.playing:
+        return _playStateIcon(
+          SourcePlayState.playing,
+          semanticLabel: sourcePlayStateLabel(l10n, SourcePlayState.playing),
+        );
+      case SourcePlayState.opening:
+        return _playStateIcon(
+          SourcePlayState.opening,
+          semanticLabel: sourcePlayStateLabel(l10n, SourcePlayState.opening),
+        );
+      case SourcePlayState.failed:
+        return _playStateIcon(
+          SourcePlayState.failed,
+          semanticLabel: sourcePlayStateLabel(l10n, SourcePlayState.failed),
+        );
+      case SourcePlayState.untried:
+        break;
+    }
+    final reach = _reachabilityLook(row.reachability);
+    if (reach == null) return null;
+    return reach.$1(
+      semanticLabel: sourceReachabilityLabel(l10n, row.reachability),
     );
   }
 
@@ -941,8 +817,8 @@ class _SourceRow extends StatelessWidget {
     };
   }
 
-  /// How playing went, as an icon, for the narrow layout's second column.
-  /// Nothing for a source nobody has opened, as the wide layout says nothing.
+  /// How playing went, as an icon, for the row's single status.
+  /// Nothing for a source nobody has opened.
   static Widget? _playStateIcon(
     SourcePlayState state, {
     String? semanticLabel,
@@ -966,9 +842,4 @@ class _SourceRow extends StatelessWidget {
     ),
   };
 
-  static Color _playStateColour(SourcePlayState state) => switch (state) {
-    SourcePlayState.untried || SourcePlayState.opening => Colors.white,
-    SourcePlayState.playing => Colors.green.shade300,
-    SourcePlayState.failed => Colors.red.shade300,
-  };
 }

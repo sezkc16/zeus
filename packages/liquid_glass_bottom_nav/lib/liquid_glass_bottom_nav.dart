@@ -149,6 +149,21 @@ class LiquidGlassNavBar extends StatefulWidget {
   /// Inset padding (default is 16.0)
   final double insets;
 
+  /// b128 (Zeus scroll-shrink nav, user 2026-12-05: "zeus pe vi scroll
+  /// down karte navigation chota upar pe like anibee ka tarha banado"):
+  /// bar height, was hardcoded 63. The shrink morph animates 63 -> 52,
+  /// so height is a parameter; bubble geometry derives from it.
+  /// Defaults to the stock height so existing callers are unchanged.
+  final double height;
+
+  /// b128: hide labels in the shrunk nav state (icons only).
+  /// Defaults to true (stock behavior).
+  final bool showLabels;
+
+  /// b128: resting-bubble color override. Null keeps the stock
+  /// dark/light bubble; the shrunk nav passes a soft accent tint.
+  final Color? bubbleColor;
+
   /// Corner radius of the floating capsule. Defaults to 34.0, which — at the
   /// fixed 63px bar height — renders as a full stadium/pill shape. Lower
   /// values produce a squarer capsule; the active tab bubble follows the same
@@ -194,6 +209,9 @@ class LiquidGlassNavBar extends StatefulWidget {
     this.iconSize = 22.0,
     this.labelStyle,
     this.insets = 16.0,
+    this.height = 63.0,
+    this.showLabels = true,
+    this.bubbleColor,
     this.borderRadius = 34.0,
     this.dragRainbowBorder = false,
     this.liquidActiveBubble = true,
@@ -314,7 +332,12 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
         inactiveColor: widget.inactiveColor,
         iconSize: widget.iconSize,
         labelStyle: widget.labelStyle,
-        insets: widget.insets,
+        // b128: the legacy bar is a full-width bar, not a floating
+        // pill — its padding derives from insets as AppSpacing, so
+        // the animated pill insets (16 -> 60) would blow it up.
+        // It always takes the stock 16.
+        insets: 16.0,
+        showLabels: widget.showLabels,
       );
     }
 
@@ -382,7 +405,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
               ),
             ),
             SizedBox(
-              height: 63,
+              height: widget.height,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final itemWidth = constraints.maxWidth / widget.items.length;
@@ -466,18 +489,18 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                           builder: (context) {
                             // Normal state: Original stadium pill capsule
                             final normalWidth = itemWidth - 8;
-                            // Build 109: 58 -> 53, so the resting bubble
-                            // keeps its 5 px inset in the 63 px pill.
-                            const normalHeight = 53.0; // Taller, closer to the edges
-                            const normalTop = (63.0 - normalHeight) / 2;
+                            // b128: height is a parameter (scroll-shrink
+                            // 63 -> 52); the bubble keeps its 5 px inset.
+                            final normalHeight = widget.height - 10;
+                            const normalTop = 5.0;
                             final normalLeft = displayIndex * itemWidth + 4.0;
 
                             // Held state: Enlarged capsule (maintains horizontal pill shape)
                             final heldWidth = itemWidth + 16.0;
-                            // Build 109: 80 -> 75, so it still overlaps the
-                            // 63px container by 6 px top and bottom.
-                            const heldHeight = 75.0; // Overlaps top and bottom of 63px container
-                            const heldTop = (63.0 - heldHeight) / 2;
+                            // b128: derived from height; still overlaps
+                            // the container by 6 px top and bottom.
+                            final heldHeight = widget.height + 12;
+                            const heldTop = -6.0;
                             
                             // Track exact finger position clamped within the bar bounds
                             final exactCenterX = _dragX?.clamp(0.0, constraints.maxWidth) 
@@ -543,9 +566,10 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                                           // reference-app look: dark bubble, white icon.
                                           color: isDragging
                                               ? Colors.transparent
-                                              : (isDark
-                                                  ? Colors.black.withValues(alpha: 0.45)
-                                                  : activeColor.withValues(alpha: 0.15)),
+                                              : (widget.bubbleColor ??
+                                                  (isDark
+                                                      ? Colors.black.withValues(alpha: 0.45)
+                                                      : activeColor.withValues(alpha: 0.15))),
                                           borderRadius: BorderRadius.circular(widget.borderRadius),
                                         ),
                                       ),
@@ -590,7 +614,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                             final color = isActive ? activeColor : inactiveColor;
                             return SizedBox(
                               width: itemWidth,
-                              height: 63,
+                              height: widget.height,
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -610,17 +634,21 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                                           ),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.merge(widget.labelStyle)
-                                        .copyWith(color: color, fontWeight: widget.labelStyle?.fontWeight ?? FontWeight.w500),
-                                  ),
+                                  // b128: labels hide in the shrunk nav
+                                  // state.
+                                  if (widget.showLabels) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.merge(widget.labelStyle)
+                                          .copyWith(color: color, fontWeight: widget.labelStyle?.fontWeight ?? FontWeight.w500),
+                                    ),
+                                  ],
                                 ],
                               ),
                             );
@@ -653,6 +681,9 @@ class _LegacyNavBar extends StatelessWidget {
   final TextStyle? labelStyle;
   final double insets;
 
+  /// b128: hide labels in the shrunk nav state (icons only).
+  final bool showLabels;
+
   const _LegacyNavBar({
     required this.items,
     required this.selectedIndex,
@@ -662,6 +693,7 @@ class _LegacyNavBar extends StatelessWidget {
     required this.iconSize,
     this.labelStyle,
     required this.insets,
+    this.showLabels = true,
   });
 
   @override
@@ -723,20 +755,23 @@ class _LegacyNavBar extends StatelessWidget {
                         ),
                       ),
                       SizedBox(height: insets * 0.375),
-                      Text(
-                        item.label,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.merge(labelStyle)
-                            .copyWith(
-                              color: isActive ? themeActiveColor : themeInactiveColor,
-                              fontWeight: labelStyle?.fontWeight ?? FontWeight.w500,
-                            ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: insets * 0.625 - 2), // AppSpacing.sm - 2 = 8
+                      // b128: labels hide in the shrunk nav state.
+                      if (showLabels) ...[
+                        Text(
+                          item.label,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.merge(labelStyle)
+                              .copyWith(
+                                color: isActive ? themeActiveColor : themeInactiveColor,
+                                fontWeight: labelStyle?.fontWeight ?? FontWeight.w500,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        SizedBox(height: insets * 0.625 - 2), // AppSpacing.sm - 2 = 8
+                      ],
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         height: 3,

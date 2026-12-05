@@ -135,43 +135,100 @@ void main() {
     expect(picks, <int>[2]);
   });
 
-  testWidgets('each row says what the check found and how playing went', (
-    tester,
-  ) async {
+  // b128: one status per row, right — a green check when the source is
+  // verified, a spinner while it resolves or opens, a red cross when it
+  // failed, nothing where nothing is known. The word is heard (the
+  // icon's semantic label), not read: the old two text columns are gone
+  // (user 2026-12-05, Maatribhumi reference).
+  testWidgets('each row carries one status: a check when verified, a '
+      'spinner while resolving', (tester) async {
     final l10n = await _english();
     await pump(
       tester,
       view(
         rows: const <StartupRow>[
+          StartupRow(label: 'a', reachability: SourceReachability.reachable),
           StartupRow(
-            label: 'a',
+            label: 'b',
             reachability: SourceReachability.reachable,
             playState: SourcePlayState.failed,
           ),
           StartupRow(
-            label: 'b',
+            label: 'c',
             reachability: SourceReachability.unreachable,
             playState: SourcePlayState.opening,
           ),
-          StartupRow(label: 'c', reachability: SourceReachability.checking),
-          StartupRow(label: 'd', reachability: SourceReachability.notChecked),
+          StartupRow(label: 'd', reachability: SourceReachability.checking),
+          StartupRow(
+            label: 'e',
+            reachability: SourceReachability.notChecked,
+          ),
         ],
-        currentIndex: 1,
+        currentIndex: 2,
       ),
     );
 
+    // Verified: the green check, and the word is heard.
+    expect(
+      find.descendant(of: row(0), matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(l10n.playerSourceReachable)),
+      findsOneWidget,
+    );
+    // Failed: the red cross, not the check.
+    expect(
+      find.descendant(of: row(1), matching: find.byIcon(Icons.close_rounded)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row(1), matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(l10n.playerSourceUnplayable)),
+      findsOneWidget,
+    );
+    // Opening and checking: a spinner.
+    for (final i in <int>[2, 3]) {
+      expect(
+        find.descendant(
+          of: row(i),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+        reason: 'row $i resolves',
+      );
+    }
+    expect(
+      find.bySemanticsLabel(RegExp(l10n.playerSourceOpening)),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(l10n.playerSourceChecking)),
+      findsOneWidget,
+    );
+    // Not checked: no status at all.
+    expect(
+      find.descendant(of: row(4), matching: find.byType(Icon)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: row(4),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    // And no status WORDS are read anywhere: they live in semantics.
     for (final label in <String>[
       l10n.playerSourceReachable,
       l10n.playerSourceUnplayable,
-      l10n.unknown,
       l10n.playerSourceOpening,
       l10n.playerSourceChecking,
     ]) {
-      expect(
-        find.text(label, skipOffstage: false),
-        findsOneWidget,
-        reason: label,
-      );
+      expect(find.text(label), findsNothing, reason: label);
     }
   });
 
@@ -199,13 +256,12 @@ void main() {
     );
   });
 
-  // The bug the split exists for: with one merged status, "Opening…" replaced
-  // the row's check result, so the link being opened looked less proven than
-  // the ones below it that had passed the same check.
-  testWidgets('the row being opened still says what its check found', (
-    tester,
-  ) async {
-    final l10n = await _english();
+  // b128: the row being opened shows it is resolving (the spinner);
+  // the verified rows show the green check. One status per row, by
+  // design — the old two-column layout that kept both words is gone
+  // (user 2026-12-05, Maatribhumi reference).
+  testWidgets('the row being opened shows it is resolving, the verified '
+      'rows show the check', (tester) async {
     await pump(
       tester,
       view(
@@ -221,40 +277,55 @@ void main() {
       ),
     );
 
-    Finder inRow(String text) =>
-        find.descendant(of: row(0), matching: find.text(text));
-    expect(inRow(l10n.playerSourceReachable), findsOneWidget);
-    expect(inRow(l10n.playerSourceOpening), findsOneWidget);
     expect(
-      tester.getTopLeft(inRow(l10n.playerSourceReachable)).dx,
-      lessThan(tester.getTopLeft(inRow(l10n.playerSourceOpening)).dx),
-      reason: 'reachability is the first column, the play state the second',
+      find.descendant(
+        of: row(0),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
     );
+    expect(
+      find.descendant(of: row(0), matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
+    for (final i in <int>[1, 2]) {
+      expect(
+        find.descendant(
+          of: row(i),
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+        reason: 'row $i is verified',
+      );
+    }
   });
 
-  testWidgets('a row nobody has opened says nothing about playing', (
-    tester,
-  ) async {
-    final l10n = await _english();
+  testWidgets('a row nobody has opened shows its check result, not a '
+      'play state', (tester) async {
     await pump(
       tester,
       view(rows: _rows(2, reachability: SourceReachability.reachable)),
     );
 
-    for (final label in <String>[
-      l10n.playerSourceOpening,
-      l10n.playerSourceUnplayable,
-    ]) {
-      expect(
-        find.descendant(of: row(1), matching: find.text(label)),
-        findsNothing,
-        reason: label,
-      );
-    }
+    expect(
+      find.descendant(of: row(1), matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row(1), matching: find.byIcon(Icons.close_rounded)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: row(1),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
   });
 
-  // The row is its name, then what the check found, then how playing went.
-  // An icon in front of the name repeated the last of those.
+  // The row is its name, then the one status at its end. No icon stands
+  // in front of the name.
   testWidgets('nothing stands in front of the name', (tester) async {
     await pump(
       tester,
@@ -273,21 +344,24 @@ void main() {
       ),
     );
 
-    for (final icon in <IconData>[
-      Icons.close_rounded,
-      Icons.radio_button_unchecked,
-    ]) {
-      expect(find.byIcon(icon), findsNothing, reason: '$icon');
-    }
     final rowLeft = tester.getTopLeft(row(0)).dx;
     expect(
       tester.getTopLeft(find.text('Hubstream')).dx - rowLeft,
       lessThanOrEqualTo(16),
       reason: 'the name starts the row',
     );
+    // Every icon in the row sits to the right of the name: the failed
+    // row's cross, the verified row's check.
+    for (final icon in <IconData>[
+      Icons.close_rounded,
+      Icons.check_rounded,
+    ]) {
+      final at = tester.getTopLeft(find.byIcon(icon));
+      expect(at.dx, greaterThan(tester.getTopLeft(find.text('Hubstream')).dx));
+    }
   });
 
-  testWidgets('on a narrow list the icons follow the name, check first', (
+  testWidgets('on a narrow list the status follows the name', (
     tester,
   ) async {
     await pump(
@@ -305,15 +379,15 @@ void main() {
     );
 
     final name = tester.getTopLeft(find.text('Hubstream')).dx;
-    final check = tester.getTopLeft(find.byIcon(Icons.check_rounded)).dx;
     final played = tester.getTopLeft(find.byIcon(Icons.close_rounded)).dx;
-    expect(name, lessThan(check));
-    expect(check, lessThan(played));
+    expect(name, lessThan(played));
   });
 
-  // Two labelled columns take most of a portrait phone's list, and the link's
-  // own name is the thing the viewer is choosing by.
-  testWidgets('on a narrow list both columns become icons', (tester) async {
+  // b128: the row is one line — the whole source text, one status icon.
+  // No status words are read as text; the word lives in the icon's
+  // semantics, so a screen reader still hears it.
+  testWidgets('the row is one line: full text, one status, and the word '
+      'is heard, not read', (tester) async {
     final l10n = await _english();
     await pump(
       tester,
@@ -332,20 +406,104 @@ void main() {
     expect(find.text(l10n.playerSourceReachable), findsNothing);
     expect(find.text(l10n.playerSourceUnplayable), findsNothing);
     expect(
-      find.descendant(of: row(0), matching: find.byIcon(Icons.check_rounded)),
-      findsOneWidget,
-    );
-    expect(
       find.descendant(of: row(0), matching: find.byIcon(Icons.close_rounded)),
       findsOneWidget,
     );
-    // The row is one button, so its words merge into one label; the check's
-    // word has to be in it.
     expect(
-      find.bySemanticsLabel(RegExp(l10n.playerSourceReachable)),
+      find.descendant(of: row(0), matching: find.byType(Icon)),
+      findsOneWidget,
+      reason: 'exactly one status icon per row',
+    );
+    // The row is one button, so its words merge into one label; the
+    // failed word has to be in it.
+    expect(
+      find.bySemanticsLabel(RegExp(l10n.playerSourceUnplayable)),
       findsOneWidget,
       reason: 'a screen reader still hears the word',
     );
+  });
+
+  // b128: the row shows the whole source text on one line, the font
+  // shrinking to fit — never cut with '...' (standing rule; reference:
+  // "HubCloud [FSLv2] - 1080 [1.9GB]").
+  group('the full source line', () {
+    test('server, quality and size fold in only where the label lacks '
+        'them', () {
+      expect(
+        startupRowText(
+          const StartupRow(
+            label: 'Movies4u · Title',
+            reachability: SourceReachability.notChecked,
+            server: 'FSLv2',
+            quality: '1080p',
+            size: '8.43 GB',
+          ),
+        ),
+        'Movies4u · Title [FSLv2] - 1080p [8.43 GB]',
+      );
+      // Already named in the label: never repeated.
+      expect(
+        startupRowText(
+          const StartupRow(
+            label: 'HubCloud Other (1080p WEB-DL) [FSLv2 Server] [8.43GB]',
+            reachability: SourceReachability.notChecked,
+            server: 'FSLv2',
+            quality: '1080p',
+            size: '8.43 GB',
+          ),
+        ),
+        'HubCloud Other (1080p WEB-DL) [FSLv2 Server] [8.43GB]',
+      );
+      // No facts at all: the label, exactly.
+      expect(
+        startupRowText(
+          const StartupRow(
+            label: 'Plain label',
+            reachability: SourceReachability.notChecked,
+          ),
+        ),
+        'Plain label',
+      );
+    });
+
+    testWidgets('a long label shows in full, the font shrinking, never '
+        'cut', (tester) async {
+      const label =
+          'Movies4u · A Very Long Movie Title That Keeps Going And Going '
+          '1080p WEB-DL H264 AAC 5.1 [FSLv2 Server]';
+      // The size is not in the label, so the composed line appends it.
+      const composed = '$label [8.43 GB]';
+      await pump(
+        tester,
+        view(
+          rows: const <StartupRow>[
+            StartupRow(
+              label: label,
+              reachability: SourceReachability.reachable,
+              server: 'FSLv2',
+              quality: '1080p',
+              size: '8.43 GB',
+            ),
+          ],
+        ),
+        size: _phone,
+      );
+
+      // The whole text is on screen, not an ellipsis.
+      expect(find.text(composed), findsOneWidget);
+      expect(
+        find.descendant(of: row(0), matching: find.textContaining('…')),
+        findsNothing,
+      );
+      final text = tester.widget<Text>(find.text(composed));
+      expect(text.overflow, isNot(TextOverflow.ellipsis));
+      expect(text.maxLines, 1);
+      // And it fits inside the row.
+      final rowRect = tester.getRect(row(0));
+      final textRect = tester.getRect(find.text(composed));
+      expect(textRect.left, greaterThanOrEqualTo(rowRect.left));
+      expect(textRect.right, lessThanOrEqualTo(rowRect.right));
+    });
   });
 
   // With the list up its rows say what is happening, so the screen passes no
