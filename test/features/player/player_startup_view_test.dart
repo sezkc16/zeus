@@ -54,12 +54,14 @@ void main() {
     String? logoUrl,
     String? status = 'Checking links…',
     String? detail,
+    String? sourceName,
   }) => PlayerStartupView(
     title: 'A Film',
     logoUrl: logoUrl,
     backdropUrl: backdropUrl,
     status: status,
     detail: detail,
+    sourceName: sourceName,
     rows: rows,
     currentIndex: currentIndex,
     failed: failed,
@@ -159,10 +161,7 @@ void main() {
             playState: SourcePlayState.opening,
           ),
           StartupRow(label: 'd', reachability: SourceReachability.checking),
-          StartupRow(
-            label: 'e',
-            reachability: SourceReachability.notChecked,
-          ),
+          StartupRow(label: 'e', reachability: SourceReachability.notChecked),
         ],
         currentIndex: 2,
       ),
@@ -290,10 +289,7 @@ void main() {
     );
     for (final i in <int>[1, 2]) {
       expect(
-        find.descendant(
-          of: row(i),
-          matching: find.byIcon(Icons.check_rounded),
-        ),
+        find.descendant(of: row(i), matching: find.byIcon(Icons.check_rounded)),
         findsOneWidget,
         reason: 'row $i is verified',
       );
@@ -352,18 +348,13 @@ void main() {
     );
     // Every icon in the row sits to the right of the name: the failed
     // row's cross, the verified row's check.
-    for (final icon in <IconData>[
-      Icons.close_rounded,
-      Icons.check_rounded,
-    ]) {
+    for (final icon in <IconData>[Icons.close_rounded, Icons.check_rounded]) {
       final at = tester.getTopLeft(find.byIcon(icon));
       expect(at.dx, greaterThan(tester.getTopLeft(find.text('Hubstream')).dx));
     }
   });
 
-  testWidgets('on a narrow list the status follows the name', (
-    tester,
-  ) async {
+  testWidgets('on a narrow list the status follows the name', (tester) async {
     await pump(
       tester,
       view(
@@ -383,10 +374,10 @@ void main() {
     expect(name, lessThan(played));
   });
 
-  // b128: the row is one line — the whole source text, one status icon.
-  // No status words are read as text; the word lives in the icon's
-  // semantics, so a screen reader still hears it.
-  testWidgets('the row is one line: full text, one status, and the word '
+  // b129: the row wraps at a readable size — the whole source text, one
+  // status icon. No status words are read as text; the word lives in the
+  // icon's semantics, so a screen reader still hears it.
+  testWidgets('the row wraps: full text, one status, and the word '
       'is heard, not read', (tester) async {
     final l10n = await _english();
     await pump(
@@ -423,9 +414,10 @@ void main() {
     );
   });
 
-  // b128: the row shows the whole source text on one line, the font
-  // shrinking to fit — never cut with '...' (standing rule; reference:
-  // "HubCloud [FSLv2] - 1080 [1.9GB]").
+  // b129: the row shows the whole source text at a fixed readable size,
+  // wrapping onto following lines — never shrunk to ~9px (b128) and never
+  // cut with '...' (standing rule; reference: "HubCloud [FSLv2] - 1080
+  // [1.9GB]").
   group('the full source line', () {
     test('server, quality and size fold in only where the label lacks '
         'them', () {
@@ -466,8 +458,8 @@ void main() {
       );
     });
 
-    testWidgets('a long label shows in full, the font shrinking, never '
-        'cut', (tester) async {
+    testWidgets('a long label shows in full at a readable size, wrapping, '
+        'never cut', (tester) async {
       const label =
           'Movies4u · A Very Long Movie Title That Keeps Going And Going '
           '1080p WEB-DL H264 AAC 5.1 [FSLv2 Server]';
@@ -497,13 +489,64 @@ void main() {
       );
       final text = tester.widget<Text>(find.text(composed));
       expect(text.overflow, isNot(TextOverflow.ellipsis));
-      expect(text.maxLines, 1);
-      // And it fits inside the row.
+      expect(text.maxLines, isNull, reason: 'no line cap: it wraps');
+      // Fixed readable size — b128 shrank this to ~9px.
+      expect(text.style?.fontSize, 15);
+      // It wraps: taller than one 15px line, and it fits inside the row.
       final rowRect = tester.getRect(row(0));
       final textRect = tester.getRect(find.text(composed));
+      expect(textRect.height, greaterThan(21));
       expect(textRect.left, greaterThanOrEqualTo(rowRect.left));
       expect(textRect.right, lessThanOrEqualTo(rowRect.right));
     });
+
+    testWidgets('a short label stays on one line', (tester) async {
+      // Pumped at desktop width: the test font's glyphs run far wider
+      // than the phone's, so the full reference label needs two lines
+      // at phone size under test (one line on a real phone). The point
+      // here is the layout: a label that fits stays on one line.
+      const label = 'HubCloud [FSLv2] - 1080 [1.9GB]';
+      await pump(
+        tester,
+        view(
+          rows: const <StartupRow>[
+            StartupRow(
+              label: label,
+              reachability: SourceReachability.reachable,
+            ),
+          ],
+        ),
+      );
+
+      expect(find.text(label), findsOneWidget);
+      final text = tester.widget<Text>(find.text(label));
+      expect(text.style?.fontSize, 15);
+      // One 15px line, plus the row's vertical padding.
+      expect(tester.getSize(find.text(label)).height, lessThanOrEqualTo(22));
+      expect(tester.getSize(row(0)).height, lessThan(50));
+    });
+  });
+
+  // b129: the source name under the title wraps at a readable size too —
+  // b128 cut it to one line with '...'.
+  testWidgets('a long source name under the title wraps in full, never '
+      'cut', (tester) async {
+    const name =
+        'Movies4u · Movies4u HubCloud [FSLv2 (Cloudflare R2)] NF WEB-DL '
+        'DDP5 X264 [8.43 GB] · 1080p';
+    await pump(
+      tester,
+      view(rows: _rows(1), sourceName: name),
+      size: _phone,
+    );
+
+    expect(find.text(name), findsOneWidget);
+    final text = tester.widget<Text>(find.text(name));
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    expect(text.maxLines, 4, reason: 'wraps, capped so the column stays '
+        'bounded — no outer scroll view (it would break double-tap)');
+    expect(text.style?.fontSize, 14);
+    expect(tester.getSize(find.text(name)).height, greaterThan(21));
   });
 
   // With the list up its rows say what is happening, so the screen passes no
@@ -605,7 +648,10 @@ void main() {
         .position
         .pixels;
 
-    testWidgets('follows the current row, second from the top', (tester) async {
+    // b129: rows are variable height now (long names wrap), so the follow
+    // is measured, not arithmetic — the current row lands near the top,
+    // about one row below it, with the row before it still in view.
+    testWidgets('follows the current row, near the top', (tester) async {
       final rows = _rows(20);
       await pump(tester, view(rows: rows, currentIndex: 0));
       expect(scrollOffset(tester), 0);
@@ -614,7 +660,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       final rowHeight = tester.getSize(row(10)).height;
-      expect(rowTopInList(tester, 10), moreOrLessEquals(rowHeight));
+      final top = rowTopInList(tester, 10);
+      expect(top, greaterThan(0));
+      expect(top, lessThan(rowHeight * 1.5));
+      expect(rowTopInList(tester, 9), lessThan(top));
     });
 
     // The old overlay re-scrolled on every rebuild, so a status landing on any

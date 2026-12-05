@@ -82,9 +82,7 @@ String startupRowText(StartupRow row) {
   final squashed = label.replaceAll(RegExp(r'\s+'), '').toLowerCase();
   bool names(String? fact) {
     if (fact == null || fact.isEmpty) return true;
-    return squashed.contains(
-      fact.replaceAll(RegExp(r'\s+'), '').toLowerCase(),
-    );
+    return squashed.contains(fact.replaceAll(RegExp(r'\s+'), '').toLowerCase());
   }
 
   final buffer = StringBuffer(label);
@@ -371,12 +369,16 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
               ],
               if (sourceName != null && sourceName.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                // One line: a plugin's name for a link can run to a
-                // paragraph, and this column has no room to give on a phone.
+                // Wraps at a readable size (b129): b128's one-line shrink
+                // made it unreadably small. Capped at 4 lines, not
+                // uncapped — this column has no outer scroll view (one
+                // would break the screen's double-tap fullscreen), and 4
+                // lines cover ~180 characters at phone width; the Flexible
+                // list below absorbs the rest.
                 Text(
                   sourceName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 4,
+                  overflow: TextOverflow.visible,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.78),
@@ -539,9 +541,6 @@ class _SourceList extends StatefulWidget {
 }
 
 class _SourceListState extends State<_SourceList> {
-  /// One row plus its divider. Fixed, so a row's offset is arithmetic.
-  static const double _rowExtent = 47;
-
   final ScrollController _scroll = ScrollController();
   final List<FocusNode> _nodes = <FocusNode>[];
 
@@ -600,24 +599,22 @@ class _SourceListState extends State<_SourceList> {
     }
   }
 
-  /// Puts the row being opened second from the top, so the one before it -
+  /// Puts the row being opened near the top, so the one before it -
   /// usually the link that just failed - stays in view above it.
+  /// Rows are variable height now (b129: long names wrap), so the
+  /// offset is measured, not arithmetic: the row is brought to about
+  /// one row below the top of the list.
   void _follow({required bool animate}) {
     final current = widget.currentIndex;
-    if (current == null || !_scroll.hasClients) return;
-    final target = ((current - 1) * _rowExtent).clamp(
-      0.0,
-      _scroll.position.maxScrollExtent,
+    final node = openingRow;
+    final context = node?.context;
+    if (current == null || context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.2,
+      duration: animate ? const Duration(milliseconds: 220) : Duration.zero,
+      curve: Curves.easeOut,
     );
-    if (animate) {
-      _scroll.animateTo(
-        target,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
-    } else {
-      _scroll.jumpTo(target);
-    }
   }
 
   @override
@@ -636,7 +633,6 @@ class _SourceListState extends State<_SourceList> {
             controller: _scroll,
             padding: EdgeInsets.zero,
             shrinkWrap: true,
-            itemExtent: _rowExtent,
             itemCount: widget.rows.length,
             itemBuilder: (context, index) => _SourceRow(
               key: PlayerStartupView.rowKey(index),
@@ -696,25 +692,21 @@ class _SourceRow extends StatelessWidget {
           focusColor: Colors.white.withValues(alpha: 0.18),
           hoverColor: Colors.white.withValues(alpha: 0.06),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // The whole source text on one line (see [startupRowText]):
-                // the font shrinks to fit, never cut with '...' (standing
-                // rule; b128 reference: "HubCloud [FSLv2] - 1080 [1.9GB]").
+                // The whole source text at a fixed readable size (b129):
+                // it wraps onto following lines, never shrunk to ~9px and
+                // never cut with '...' (standing rule; reference:
+                // "HubCloud [FSLv2] - 1080 [1.9GB]").
                 Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      startupRowText(row),
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
+                  child: Text(
+                    startupRowText(row),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -841,5 +833,4 @@ class _SourceRow extends StatelessWidget {
       semanticLabel: semanticLabel,
     ),
   };
-
 }
