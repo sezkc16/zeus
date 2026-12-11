@@ -206,6 +206,21 @@ class CustomBottomNavBar extends StatelessWidget {
   static double hiddenNavPaddingBottom(BuildContext context) =>
       -contentClearance;
 
+  /// b131: the parked padding for the pill's CURRENT morph state.
+  /// [hiddenNavPaddingBottom] assumed the expanded insets (16): parked
+  /// bottom = -95 + 16, top 16 px below the screen. But b128's
+  /// scroll-shrink also fired while scrolling Settings itself, growing
+  /// insets to 60 — parked bottom rose to -35 and the 52 px pill's top
+  /// peeked 17 px into view at the bottom edge (user 2026-12-12:
+  /// "setting pe navigation glich", his recording shows the pill's top
+  /// edge ghosting under the last rows). Parking must sink by the
+  /// current insets + height, so the top stays below the screen in
+  /// every morph state.
+  static double hiddenNavPaddingBottomFor({
+    required double insets,
+    required double pillHeight,
+  }) => -(insets + pillHeight + 24);
+
   @override
   Widget build(BuildContext context) {
     // v20+20 diagnostic: boot-trace marker (once per launch).
@@ -273,9 +288,7 @@ class CustomBottomNavBar extends StatelessWidget {
       // bubble with the accent icon.
       height: pillHeight,
       showLabels: !shrunk,
-      bubbleColor: shrunk
-          ? colorScheme.primary.withValues(alpha: 0.22)
-          : null,
+      bubbleColor: shrunk ? colorScheme.primary.withValues(alpha: 0.22) : null,
       // A rounded rectangle at the 63 pt pill (build 111: 24 pt —
       // slightly round, clearly visible curve, not a stadium).
       borderRadius: _kPillRadius,

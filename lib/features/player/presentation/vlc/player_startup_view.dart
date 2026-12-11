@@ -322,17 +322,17 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                 Icon(
                   Icons.error_outline_rounded,
                   color: Colors.red.shade300,
-                  size: 42,
+                  size: 34,
                 )
               else
                 const SizedBox.square(
-                  dimension: 42,
+                  dimension: 34,
                   child: CircularProgressIndicator(
                     strokeWidth: 3,
                     valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                   ),
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Text(
                 widget.title,
                 maxLines: 2,
@@ -340,7 +340,7 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 20,
+                  fontSize: 17,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                 ),
@@ -352,7 +352,7 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
               if (sourceName != null && sourceName.isNotEmpty) ...[
@@ -370,7 +370,7 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.78),
-                    fontSize: 14,
+                    fontSize: 13,
                   ),
                 ),
               ],
@@ -383,7 +383,7 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.62),
-                    fontSize: 14,
+                    fontSize: 13,
                     height: 1.3,
                   ),
                 ),
@@ -412,7 +412,7 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
                 ),
               ],
               if (attempt != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 _Pill(text: l10n.sourceAttempt(attempt.index, attempt.total)),
               ],
             ],
@@ -439,10 +439,16 @@ class _PlayerStartupViewState extends State<PlayerStartupView> {
           ),
         ],
         if (widget.rows.isNotEmpty) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Flexible(
             child: _SourceList(
               key: _list,
+              // b131: use the room below instead of the old 220 cap, which
+              // showed only ~3 rows with empty space under them (user
+              // 2026-12-12: "words thoda chota banao taki neeche ki
+              // sources vi dikhey"). ~half the column, at least the old
+              // cap, so five sources fit on a phone.
+              maxHeight: (height * 0.5).clamp(220.0, 470.0),
               rows: widget.rows,
               currentIndex: widget.currentIndex,
               isTv: widget.isTv,
@@ -495,12 +501,12 @@ class _Pill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         child: Text(
           text,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.78),
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -517,12 +523,14 @@ class _SourceList extends StatefulWidget {
     required this.currentIndex,
     required this.isTv,
     required this.onPick,
+    required this.maxHeight,
   });
 
   final List<StartupRow> rows;
   final int? currentIndex;
   final bool isTv;
   final ValueChanged<int> onPick;
+  final double maxHeight;
 
   @override
   State<_SourceList> createState() => _SourceListState();
@@ -608,7 +616,7 @@ class _SourceListState extends State<_SourceList> {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 220),
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.35),
@@ -649,7 +657,7 @@ class _FactBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: accent
             ? Colors.green.withValues(alpha: 0.16)
@@ -663,7 +671,7 @@ class _FactBadge extends StatelessWidget {
         text,
         style: TextStyle(
           color: accent ? Colors.green.shade300 : Colors.white70,
-          fontSize: 11,
+          fontSize: 10.5,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -695,8 +703,7 @@ class _SourceRow extends StatelessWidget {
     final status = _statusIcon(row, l10n);
     final badges = startupRowBadges(row);
     // The quality pill is the first badge whenever there is one.
-    final qualityBadge =
-        row.quality != null && row.quality!.isNotEmpty;
+    final qualityBadge = row.quality != null && row.quality!.isNotEmpty;
 
     // The Sources-panel row (b130): a radio on the left, the full name,
     // and the facts as pills under it. The row being opened wears the
@@ -726,7 +733,7 @@ class _SourceRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -735,10 +742,8 @@ class _SourceRow extends StatelessWidget {
                       isCurrent
                           ? Icons.radio_button_checked_rounded
                           : Icons.radio_button_unchecked_rounded,
-                      size: 20,
-                      color: isCurrent
-                          ? Colors.green.shade300
-                          : Colors.white54,
+                      size: 18,
+                      color: isCurrent ? Colors.green.shade300 : Colors.white54,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -754,12 +759,12 @@ class _SourceRow extends StatelessWidget {
                             row.label,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                           if (badges.isNotEmpty) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             Wrap(
                               spacing: 6,
                               runSpacing: 4,

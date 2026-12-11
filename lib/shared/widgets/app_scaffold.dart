@@ -78,6 +78,10 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
   /// cannot affect the pill. Never consumes the notification.
   bool _onScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
+    // b131: never shrink on Settings — the pill is parked off-screen
+    // there, and shrinking it while parked raised its top edge into
+    // view at the bottom (see hiddenNavPaddingBottomFor).
+    if (widget.navigationShell.currentIndex == 5) return false;
     bool next = _navShrunk;
     if (notification is UserScrollNotification) {
       _lastScrollDirection = notification.direction;
@@ -556,10 +560,10 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                       : kMotionPill,
                   curve: kMotionPillCurve,
                   builder: (context, shrinkT, _) {
-                    final insets =
-                        CustomBottomNavBar.insetsForShrink(shrinkT);
-                    final pillHeight =
-                        CustomBottomNavBar.heightForShrink(shrinkT);
+                    final insets = CustomBottomNavBar.insetsForShrink(shrinkT);
+                    final pillHeight = CustomBottomNavBar.heightForShrink(
+                      shrinkT,
+                    );
                     return TweenAnimationBuilder<double>(
                       tween: Tween<double>(end: onSettings ? 1.0 : 0.0),
                       duration: MediaQuery.disableAnimationsOf(context)
@@ -568,10 +572,11 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                       curve: kMotionPageCurve,
                       builder: (context, parkT, _) {
                         final navPadding = lerpDouble(
-                          CustomBottomNavBar.navPaddingBottomForInsets(
-                            insets,
+                          CustomBottomNavBar.navPaddingBottomForInsets(insets),
+                          CustomBottomNavBar.hiddenNavPaddingBottomFor(
+                            insets: insets,
+                            pillHeight: pillHeight,
                           ),
-                          CustomBottomNavBar.hiddenNavPaddingBottom(context),
                           parkT,
                         )!;
                         return MediaQuery(

@@ -105,6 +105,36 @@ void main() {
   });
 
   // The rows are plainly a list of links; a line saying so under it was noise.
+  // b131 (user 2026-12-12): smaller words + the list uses the room
+  // below, so five sources are all visible on a phone at once.
+  testWidgets('five badged sources all fit on a phone', (tester) async {
+    await pump(
+      tester,
+      view(
+        status: null,
+        rows: [
+          for (var i = 0; i < 5; i++)
+            StartupRow(
+              label: 'KatDrama FSLv2 $i',
+              reachability: SourceReachability.reachable,
+              quality: '1080p',
+              server: 'FSLv2',
+            ),
+        ],
+        currentIndex: 0,
+      ),
+      size: _phone,
+    );
+    for (var i = 0; i < 5; i++) {
+      expect(row(i), findsOneWidget, reason: 'row $i');
+      expect(
+        tester.getRect(row(i)).bottom,
+        lessThanOrEqualTo(_phone.height),
+        reason: 'row $i on screen',
+      );
+    }
+  });
+
   testWidgets('no hint under the list', (tester) async {
     await pump(tester, view(rows: _rows(3), currentIndex: 0));
 
@@ -210,17 +240,11 @@ void main() {
     );
     // Not checked: no status at all — only the outline radio.
     expect(
-      find.descendant(
-        of: row(4),
-        matching: find.byIcon(Icons.check_rounded),
-      ),
+      find.descendant(of: row(4), matching: find.byIcon(Icons.check_rounded)),
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: row(4),
-        matching: find.byIcon(Icons.close_rounded),
-      ),
+      find.descendant(of: row(4), matching: find.byIcon(Icons.close_rounded)),
       findsNothing,
     );
     expect(
@@ -526,7 +550,7 @@ void main() {
       expect(text.overflow, isNot(TextOverflow.ellipsis));
       expect(text.maxLines, isNull, reason: 'no line cap: it wraps');
       // Fixed readable size — b128 shrank this to ~9px.
-      expect(text.style?.fontSize, 15);
+      expect(text.style?.fontSize, 14);
       // It wraps: taller than one 15px line, and it fits inside the row.
       final rowRect = tester.getRect(row(0));
       final textRect = tester.getRect(find.text(label));
@@ -570,7 +594,7 @@ void main() {
 
       expect(find.text(label), findsOneWidget);
       final text = tester.widget<Text>(find.text(label));
-      expect(text.style?.fontSize, 15);
+      expect(text.style?.fontSize, 14);
       // One 15px line, plus the row's vertical padding.
       expect(tester.getSize(find.text(label)).height, lessThanOrEqualTo(22));
       expect(tester.getSize(row(0)).height, lessThan(50));
@@ -580,19 +604,21 @@ void main() {
         'rest stay plain', (tester) async {
       await pump(tester, view(rows: _rows(3), currentIndex: 1));
 
-      BoxDecoration rowBox(int index) => tester
-          .widget<DecoratedBox>(
-            find.descendant(
-              of: row(index),
-              matching: find.byWidgetPredicate(
-                (w) =>
-                    w is DecoratedBox &&
-                    w.decoration is BoxDecoration &&
-                    (w.decoration as BoxDecoration).border is Border,
-              ),
-            ),
-          )
-          .decoration as BoxDecoration;
+      BoxDecoration rowBox(int index) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: row(index),
+                      matching: find.byWidgetPredicate(
+                        (w) =>
+                            w is DecoratedBox &&
+                            w.decoration is BoxDecoration &&
+                            (w.decoration as BoxDecoration).border is Border,
+                      ),
+                    ),
+                  )
+                  .decoration
+              as BoxDecoration;
 
       final selected = rowBox(1);
       expect((selected.border as Border).top.color, Colors.green.shade300);
@@ -621,9 +647,14 @@ void main() {
     expect(find.text(name), findsOneWidget);
     final text = tester.widget<Text>(find.text(name));
     expect(text.overflow, isNot(TextOverflow.ellipsis));
-    expect(text.maxLines, 4, reason: 'wraps, capped so the column stays '
-        'bounded — no outer scroll view (it would break double-tap)');
-    expect(text.style?.fontSize, 14);
+    expect(
+      text.maxLines,
+      4,
+      reason:
+          'wraps, capped so the column stays '
+          'bounded — no outer scroll view (it would break double-tap)',
+    );
+    expect(text.style?.fontSize, 13);
     expect(tester.getSize(find.text(name)).height, greaterThan(21));
   });
 
@@ -737,10 +768,11 @@ void main() {
       await pump(tester, view(rows: rows, currentIndex: 10));
       await tester.pump(const Duration(milliseconds: 400));
 
-      final rowHeight = tester.getSize(row(10)).height;
       final top = rowTopInList(tester, 10);
       expect(top, greaterThan(0));
-      expect(top, lessThan(rowHeight * 1.5));
+      // Near the top: ensureVisible alignment 0.2 of the (b131 taller)
+      // list, so the previous row stays in view above it.
+      expect(top, lessThan(tester.getSize(find.byType(ListView)).height * 0.3));
       expect(rowTopInList(tester, 9), lessThan(top));
     });
 

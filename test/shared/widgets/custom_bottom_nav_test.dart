@@ -438,6 +438,25 @@ void main() {
       );
     });
 
+    test('b131: parked on Settings, the pill top stays below the screen '
+        'even shrunk', () {
+      // Parked bottom = padding + insets; top = bottom + height. Both
+      // morph states must keep the top at/below the screen bottom.
+      for (final (insets, height) in [
+        (
+          CustomBottomNavBar.expandedInsets,
+          CustomBottomNavBar.expandedPillHeight,
+        ),
+        (CustomBottomNavBar.shrunkInsets, CustomBottomNavBar.shrunkPillHeight),
+      ]) {
+        final padding = CustomBottomNavBar.hiddenNavPaddingBottomFor(
+          insets: insets,
+          pillHeight: height,
+        );
+        expect(padding + insets + height, lessThanOrEqualTo(-24.0));
+      }
+    });
+
     testWidgets('shrunk: icons only, no labels, 52 pt tall', (tester) async {
       await pump(
         tester,
