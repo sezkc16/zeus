@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zorox/features/player/domain/source_row_status.dart';
 import 'package:zorox/features/player/presentation/vlc/player_startup_view.dart';
@@ -165,6 +166,56 @@ void main() {
     await tester.pump(kDoubleTapTimeout);
 
     expect(picks, <int>[2]);
+  });
+
+  // b132 (user 2026-12-17): long-press a source copies its stream link,
+  // without picking/playing it; a normal tap still picks.
+  testWidgets('long-pressing a row copies its stream link, tap still picks', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pump(
+      tester,
+      view(
+        rows: const <StartupRow>[
+          StartupRow(
+            label: 'Source 0',
+            reachability: SourceReachability.reachable,
+            streamUrl: 'https://example.com/film.mkv',
+          ),
+          StartupRow(
+            label: 'Source 1',
+            reachability: SourceReachability.reachable,
+          ),
+        ],
+        currentIndex: 0,
+      ),
+    );
+
+    await tester.longPress(row(0));
+    await tester.pump();
+    expect(copied, 'https://example.com/film.mkv');
+    expect(picks, isEmpty);
+    expect(find.text('Stream link copied'), findsOneWidget);
+
+    await tester.tap(row(1));
+    await tester.pump(kDoubleTapTimeout);
+    expect(picks, <int>[1]);
   });
 
   // b128: one status per row, right — a green check when the source is

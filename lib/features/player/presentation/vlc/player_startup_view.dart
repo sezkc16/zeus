@@ -13,6 +13,9 @@ library;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/copy_stream_link.dart';
+
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/utils/image_utils.dart';
@@ -43,6 +46,7 @@ class StartupRow {
     this.server,
     this.quality,
     this.size,
+    this.streamUrl,
   });
 
   final String label;
@@ -52,6 +56,10 @@ class StartupRow {
   final String? quality;
   final String? size;
 
+  /// The source's stream link, for long-press copy (b132). Null leaves
+  /// long-press off the row.
+  final String? streamUrl;
+
   @override
   bool operator ==(Object other) =>
       other is StartupRow &&
@@ -60,11 +68,19 @@ class StartupRow {
       other.playState == playState &&
       other.server == server &&
       other.quality == quality &&
-      other.size == size;
+      other.size == size &&
+      other.streamUrl == streamUrl;
 
   @override
-  int get hashCode =>
-      Object.hash(label, reachability, playState, server, quality, size);
+  int get hashCode => Object.hash(
+    label,
+    reachability,
+    playState,
+    server,
+    quality,
+    size,
+    streamUrl,
+  );
 }
 
 /// The pill badges a source row wears under its name (b130): quality,
@@ -728,6 +744,11 @@ class _SourceRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               focusNode: focusNode,
               onTap: onTap,
+              // Long-press copies the stream link (b132); it wins the
+              // gesture arena, so it never picks/plays the row.
+              onLongPress: row.streamUrl == null || row.streamUrl!.isEmpty
+                  ? null
+                  : () => copyStreamLink(context, row.streamUrl!),
               focusColor: Colors.white.withValues(alpha: 0.18),
               hoverColor: Colors.white.withValues(alpha: 0.06),
               child: Padding(

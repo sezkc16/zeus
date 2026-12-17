@@ -5945,6 +5945,7 @@ class _MpvPlayerScreenState extends ConsumerState<MpvPlayerScreen>
       for (var i = 0; i < _streams.length; i++)
         StartupRow(
           label: _startupRowLabel(_streams[i]),
+          streamUrl: _streams[i].url,
           server: sourceServer(_streams[i]),
           quality: sourceQualityLabel(_streams[i]),
           size: sourceSizeLabel(_streams[i]),
